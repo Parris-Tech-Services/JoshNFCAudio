@@ -1,6 +1,6 @@
 // sw.js — service worker for offline caching
 // Bumping version to v2 to force update
-const CACHE_NAME = 'nfc-audio-shell-v2';
+const CACHE_NAME = 'nfc-audio-shell-v3';
 
 function assetUrl(path){ return new URL(path, self.registration.scope).href; }
 
@@ -24,7 +24,7 @@ self.addEventListener('activate', ev=>{
   ev.waitUntil(
     caches.keys().then(keys => Promise.all(
       keys.map(key => {
-        if (key !== CACHE_NAME) return caches.delete(key);
+        if (key.startsWith('nfc-audio-shell-') && key !== CACHE_NAME) return caches.delete(key);
       })
     )).then(() => self.clients.claim())
   );

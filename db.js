@@ -103,13 +103,13 @@
       await withStore('cards','readwrite',s=>s.delete(id));
     },
     async exportAll(){
-      const [cards,tracks] = await Promise.all([this.listCards(),this.listTracks()]);
+      const [cards,tracks,uids] = await Promise.all([this.listCards(),this.listTracks(),this.listUidMappings()]);
       // Convert blobs to base64 to produce JSON that can be re-imported
       const tracksData = await Promise.all(tracks.map(async t=>{
         const base = await blobToBase64(t.blob);
         return {...t, blob:base};
       }));
-      return JSON.stringify({cards,tracks:tracksData});
+      return JSON.stringify({cards,tracks:tracksData,uids});
     },
     async importAll(json){
       const data = typeof json==='string'?JSON.parse(json):json;
@@ -132,6 +132,14 @@
     async mapUidToCard(uid, cardId){
       if(!uid) return;
       await withStore('uids','readwrite',s=>s.put({uid,cardId,created:Date.now()}));
+    },
+    async listUidMappings(){
+      const db=await openDB();
+      return new Promise((resolve,reject)=>{
+        const req=db.transaction('uids').objectStore('uids').getAll();
+        req.onsuccess=()=>resolve(req.result||[]);
+        req.onerror=()=>reject(req.error);
+      });
     },
     async getCardIdByUid(uid){
       if(!uid) return null;
