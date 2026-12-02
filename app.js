@@ -47,7 +47,7 @@
       catch(e){console.warn('sw failed',e)}
     }
     // If opened via deep-link (hash or ?card=), attempt playback
-    try{ handleDeepLinkIfPresent(); }catch(e){}
+    try{ await handleDeepLinkIfPresent(); }catch(e){console.warn('Unable to open card link');}
     // Setup NDEFReader instance when available and surface diagnostics if not
     const supportArea = document.getElementById('nfcHint');
     if('NDEFReader' in window){
@@ -341,6 +341,33 @@
     });
   }
 
+  // A diagnostic read only. Never write to a tag or start playback here.
+  async function startTestTag(){
+    const status=document.getElementById('nfcQuickStatus');
+    if(!status) return;
+    status.style.display='block';
+    if(!('NDEFReader' in window)){
+      status.textContent='Web NFC is unavailable in this browser. Use Chrome on Android over HTTPS.';
+      return;
+    }
+    const button=document.getElementById('testTagBtn');
+    const controller=new AbortController();
+    if(button) button.disabled=true;
+    let timeout;
+    try{
+      const reader=new NDEFReader();
+      await new Promise((resolve,reject)=>{
+        const finish=message=>{status.textContent=message;resolve();};
+        reader.onreading=event=>finish('Tag detected — '+(event.message?.records?.length||0)+' NDEF record(s). No data was written.');
+        reader.onreadingerror=()=>finish('Tag detected but its NDEF data could not be read.');
+        timeout=setTimeout(()=>finish('No tag read. Try again with a compatible NFC tag.'),10000);
+        status.textContent='Hold an NFC tag near your phone…';
+        reader.scan({signal:controller.signal}).catch(reject);
+      });
+    }catch(err){status.textContent='NFC test failed: '+(err?.name||'Unable to scan');}
+    finally{clearTimeout(timeout);controller.abort();if(button)button.disabled=false;}
+  }
+
   async function startScan(){
     if(!ndef){ alert('Web NFC not supported in this browser. Chrome on Android required.'); return }
     try{
@@ -452,7 +479,12 @@
 
   function stopPlayback(){ audio.pause(); isPlaying=false; playBtn.textContent='▶️'; }
 
-  function togglePlay(){ if(isPlaying){ audio.pause(); isPlaying=false; playBtn.textContent='▶️'; } else { audio.play(); isPlaying=true; playBtn.textContent='⏸'; } }
+  async function togglePlay(){
+    if(isPlaying){stopPlayback();return;}
+    if(!audio.getAttribute('src')) return;
+    try{await audio.play();isPlaying=true;playBtn.textContent='⏸';}
+    catch(e){isPlaying=false;playBtn.textContent='▶️';}
+  }
   function playPrev(){ if(!activeCard) return; activeIndex = Math.max(0,activeIndex-1); loadAndPlayIndex(activeIndex); }
   function playNext(){ if(!activeCard) return; activeIndex = Math.min(activeCard.tracks.length-1, activeIndex+1); loadAndPlayIndex(activeIndex); }
 
@@ -466,11 +498,7 @@
   async function onExportAll(){
     try{
       const json = await DB.exportAll();
-      // include uid mappings
-      const uids = await (async ()=>{ try{ return await withStoreGetAll('uids'); }catch(e){return[];} })();
-      const obj = JSON.parse(json);
-      obj.uids = uids || [];
-      const blob = new Blob([JSON.stringify(obj)],{type:'application/json'});
+      const blob = new Blob([json],{type:'application/json'});
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a'); a.href = url; a.download = 'josh-nfcaudio-export.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
     }catch(e){ alert('Export failed: '+(e&&e.message)); }
@@ -478,12 +506,6 @@
   async function onImportFile(e){
     const f = e.target.files && e.target.files[0]; if(!f) return; const txt = await f.text(); try{ await DB.importAll(txt); await refreshAll(); alert('Import complete'); }catch(err){ alert('Import failed: '+err.message); }
     e.target.value = '';
-  }
-
-  // Helper to read all entries from a store (used for export uids)
-  async function withStoreGetAll(storeName){
-    const db = await (async()=>{return new Promise((res,rej)=>{const r=indexedDB.open('nfc-audio-db'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);})();})();
-    return new Promise((resolve,reject)=>{ const tx = db.transaction(storeName); const req = tx.objectStore(storeName).getAll(); req.onsuccess = ()=>resolve(req.result||[]); req.onerror = ()=>reject(req.error); });
   }
 
   // small edit card UI (rudimentary)

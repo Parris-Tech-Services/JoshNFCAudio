@@ -77,3 +77,8 @@ When a user taps the card on iPhone or Android, the phone opens that URL in the 
 - Blank NTAG21x tags will show as "Blank card — no NDEF records" in the UI; use Write mode to program them.
 
 If you want me to push and publish this repo for you again or change Pages settings, tell me and I can run the necessary git commands from this workspace.
+
+
+## 2 December 2026 startup repair
+
+Repaired a syntax error in the UID export helper that prevented application startup. Added the missing read-only Test Tag handler that previously interrupted UI registration. UID export now uses the existing IndexedDB connection and preserves mappings in the same backup format. Bumped the app shell cache without clearing other apps' caches or local IndexedDB. Browser regression uses disposable profiles and checks card creation, reload, UID backup, diagnostic UI and theme. Physical NFC and actual audio playback still require device tests. Production verification is tracked in Actions.
